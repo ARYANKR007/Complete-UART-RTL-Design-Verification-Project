@@ -106,3 +106,112 @@ docs/      design and verification notes
 ## External learning references
 
 See `docs/references.md`. Third-party repositories are learning references; this implementation is independently structured and should be reviewed, simulated, and adapted by the project team.
+
+A modular, synthesizable **Universal Asynchronous Receiver-Transmitter (UART)** implemented in Verilog RTL, paired with an automated verification suite, live interactive loopback runner (`demo.py`), Yosys gate-level schematic generation, and GTKWave waveform inspection.
+
+---
+
+## Key Features
+
+* **Configurable Serial Framing:** Parameterized data width (`DATA_BITS`, default 8-bit), start bit (`0`), stop bit (`1`), and oversampled baud-rate tick generation.
+* **Full-Duplex TX/RX Architecture:** Independent transmit (`uart_tx`) and receive (`uart_rx`) finite-state machines supporting simultaneous serial transmission and reception.
+* **Interactive CLI Verification (`demo.py`):** Menu-driven Python wrapper supporting live ASCII text and hexadecimal loopback testing, automated regression runs, RTL synthesis, and waveform viewing.
+* **End-to-End Open-Source EDA Flow:** Authored in VS Code with HDL/Python extensions and simulated/synthesized inside a dedicated Kali Linux VirtualBox environment using Icarus Verilog (`iverilog`/`vvp`), Yosys, NetlistSVG, and GTKWave.
+
+---
+
+## Development Environment & Virtual Machine Architecture
+
+### 1. Code Authoring & VS Code Extensions
+* **Editor:** Visual Studio Code (Latest Release)
+* **Installed Extensions:**
+  * **Verilog-HDL / SystemVerilog / Bluespec SystemVerilog:** Syntax highlighting, linting, module instantiation, and port auto-completion for Verilog RTL files.
+  * **VHDL (VHDL-2008 Language Support):** Syntax highlighting, structural entity/architecture checking, and signal navigation for cross-project HDL compatibility.
+  * **Python (Microsoft Python & Pylance):** IntelliSense, syntax highlighting, and debugging support for the `demo.py` interactive testbench runner.
+  * **UI & Syntax Theme Enhancements:** Enhanced dark color theme and bracket-pair/icon extensions for clear readability across multi-file RTL and Python workspaces.
+
+### 2. Virtualization & Linux Environment Setup
+* **Hypervisor:** Oracle VM VirtualBox (Latest Release)
+* **Guest Operating System:** Kali Linux (64-bit Debian-based image)
+* **Allocated Virtual Machine Specifications:**
+  * **Processor:** 4 Virtual CPU Cores (for fast parallel RTL compilation and synthesis)
+  * **Storage:** 30 GB Virtual Hard Disk (VDI)
+  * **Display / Video Memory:** 128 MB VRAM (for smooth GTKWave waveform rendering and SVG schematic inspection)
+
+### 3. Installed EDA & Verification Toolchain (Inside Kali Linux)
+| Tool | Purpose |
+| :--- | :--- |
+| **Yosys** (via OSS CAD Suite) | RTL logic synthesis engine generating gate-level JSON netlists (`uart_netlist.json`) |
+| **GHDL** (via OSS CAD Suite) | Open-source VHDL-2008 analyzer and simulator installed alongside Yosys for multi-HDL verification |
+| **Icarus Verilog (`iverilog` & `vvp`)** | Verilog RTL compiler and simulation runtime engine |
+| **GTKWave** | Digital waveform viewer for inspecting `.vcd` serial frames (`clk`, `tx`, `rx`, baud ticks, FSM states) |
+| **NetlistSVG & Graphviz** | Converts synthesized Yosys JSON netlists into visual SVG circuit schematics (`uart_schematic.svg`) |
+| **Python 3 & Git** | Runs the interactive `demo.py` CLI verification runner and manages repository version control |
+
+---
+
+## Repository Structure
+
+### 1. Core RTL Design (Verilog)
+| Component | Role |
+| :--- | :--- |
+| `baud_gen.v` / Baud Generator | Divides the system clock to generate 16× oversampling ticks for accurate bit-center sampling |
+| `uart_tx.v` / Transmitter FSM | Serializes parallel input bytes (`tx_data`) into start, data (LSB-first), and stop bits on `tx` |
+| `uart_rx.v` / Receiver FSM | Detects falling-edge start bits, oversamples incoming `rx` lines, and reconstructs `rx_data` |
+| `uart_top.v` / Top-Level Wrapper | Connects the baud generator, transmitter, and receiver into a unified UART transceiver interface |
+
+### 2. Verification & Automation Tools
+| File / Tool | Purpose |
+| :--- | :--- |
+| `tb/` / Testbenches | Directed and self-checking Verilog testbenches validating single-byte, multi-byte, and loopback transfers |
+| `demo.py` | Interactive CLI menu for live Text/Hex UART loopback simulation, regression runs, schematics, and GTKWave |
+| `Makefile` | Automates `iverilog` compilation, regression matrix execution, and build artifact cleanup |
+
+---
+
+## Step-by-Step Setup & Execution Guide (Kali Linux)
+
+### 1. Configure OSS CAD Suite (`yosys` & `ghdl`) and System EDA Packages
+```bash
+echo 'export PATH="$HOME/opt/oss-cad-suite/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+
+sudo apt update
+sudo apt install -y git iverilog gtkwave graphviz python3 nodejs npm
+sudo npm install -g netlistsvg
+
+yosys -V && ghdl -v && iverilog -V && gtkwave --version && netlistsvg --version
+2. Clone the Repository & Launch the Interactive Demo
+Bash
+git clone [https://github.com/ARYANKR007/Complete-UART-RTL-Design-Verification-Project.git](https://github.com/ARYANKR007/Complete-UART-RTL-Design-Verification-Project.git)
+cd Complete-UART-RTL-Design-Verification-Project
+python3 demo.py
+Plaintext
+==================================================
+ UART RTL Design & Verification Demo
+==================================================
+  1. Live UART Loopback Demo (Text / Hex)
+  2. Run Repo Verification (make sim / matrix)
+  3. Generate Architecture Schematic (Yosys)
+  4. Open Waveform Viewer (GTKWave)
+  5. Quit
+Option 1 (Live UART Loopback Demo): Type custom ASCII text or hex bytes to generate a loopback stimulus, compile with iverilog, simulate via vvp, and verify matching TX/RX output bytes.
+
+Option 2 (Run Repo Verification): Runs the full automated verification test matrix.
+
+Option 3 (Generate Architecture Schematic): Synthesizes the Verilog modules using Yosys and renders uart_schematic.svg via NetlistSVG.
+
+Option 4 (Open Waveform Viewer): Opens the .vcd simulation dump in GTKWave to inspect clock edges, start/stop bits, and data framing.
+
+Manual Command-Line Simulation & Synthesis
+Bash
+# Compile and simulate RTL + Testbench
+iverilog -o uart_sim rtl/*.v tb/*.v
+vvp uart_sim
+
+# Inspect VCD waveforms
+gtkwave *.vcd &
+
+# Synthesize RTL netlist with Yosys and render SVG schematic
+yosys -p "read_verilog rtl/*.v; hierarchy -auto-top; proc; opt; write_json uart_netlist.json"
+netlistsvg uart_netlist.json -o uart_schematic.svg
